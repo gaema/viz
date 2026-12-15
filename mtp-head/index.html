@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../framework/favicon.svg" type="image/svg+xml">
+<script src="../framework/theme-boot.js" data-key="vz-theme" data-attr="data-vz-theme"></script>
+<title>mtp-head | viz</title>
+<meta name="description" content="One extra block trained with the model reads its own last hidden state and drafts the next tokens. It agrees with the model often and costs one block plus the output head per guess; each deeper guess is kept less often, so there is a best depth.">
+<link rel="canonical" href="https://viz.math.gaema.ai/mtp-head/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "MTP head: a draft layer built into the model", "description": "One extra block trained with the model reads its own last hidden state and drafts the next tokens. It agrees with the model often and costs one block plus the output head per guess; each deeper guess is kept less often, so there is a best depth.", "url": "https://viz.math.gaema.ai/mtp-head/", "learningResourceType": "Interactive visualization", "interactivityType": "active", "inLanguage": "en", "isAccessibleForFree": true, "license": "https://creativecommons.org/licenses/by-sa/4.0/", "isPartOf": {"@type": "WebSite", "name": "viz", "url": "https://viz.math.gaema.ai/", "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}, "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}</script>
+<link rel="alternate" type="text/markdown" href="README.md">
+</head>
+<body>
+<!-- about:start -->
+<article class="vz-about">
+<h1>MTP head — a draft layer built into the model</h1>
+<p class="vz-about-plain">The best helper for guessing ahead turns out to be part of the model itself. An extra layer, trained alongside the rest, reads what the model was thinking at its last step plus the word it just wrote, and guesses the word after. Because it starts from the model's own thoughts it agrees with the model most of the time, and because it is one layer rather than a second model it is cheap to run — though each guess still pays for the model's final word-choosing step, which in a small model with a big vocabulary is a real share of the work. It can be chained to guess two or three words ahead, but each further guess rests on the one before and is kept less often, so there is a sweet spot for how far ahead to look.</p>
+<p>A multi-token-prediction (MTP) head is one extra transformer block trained with the model. At each position it combines the model's last hidden state with the embedding of the next token, runs one block, and predicts the token after that through the model's own output head. DeepSeek-V3 trains its model this way, and several current open models ship one such layer inside the checkpoint.</p>
+<p>At inference the head is a draft: chained <code>k</code> times it proposes <code>k</code> tokens, and the full model verifies them in one pass, exactly as in <a href="../speculative-decoding/">speculative decoding</a>. Two things make it a better draft than a separate small model. It starts from the model's own hidden state, so it agrees with the model often (DeepSeek-V3 reports 85-90% acceptance for its second token). And it is one block out of <code>L</code>. A drafted token still pays the full output head, so it costs <code>(1 − h)/L + h</code> of a forward, where <code>h</code> is the head's share of one. In a very large model <code>h</code> is a few percent and drafting is nearly free; in a small model with a large vocabulary the head can be a quarter of a forward, and depth gets expensive fast. The page's <code>output head share</code> slider sets <code>h</code>.</p>
+<p>Depth <code>j</code> is accepted at <code>a1 · decay^(j-1)</code>, and it only counts when every earlier draft survived, so the expected tokens per verify pass are <code>1 + Σ_j Π_{i≤j} a_i</code>. Each extra depth adds less, which gives a best depth for every setting. The bars compare the MTP head with a separate draft model of the same acceptance and a chosen cost per token. Both are priced at batch 1, where verifying <code>k+1</code> positions costs no more than one plain step; with many sequences per step the verify pass itself gets expensive, as <a href="../speculative-decoding/">speculative decoding</a> shows with its batch and ridge controls. <a href="../windowed-mtp/">windowed MTP</a> then asks what context such a draft needs to read.</p>
+<p>Public sources: the DeepSeek-V3 technical report (MTP modules and their acceptance rate); Gloeckle et al. 2024, "Better &amp; Faster Large Language Models via Multi-token Prediction".</p>
+</article>
+<script>document.currentScript.previousElementSibling.hidden = true;</script>
+<!-- about:end -->
+<script type="module" src="./page.js"></script>
+</body>
+</html>

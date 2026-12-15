@@ -22,7 +22,7 @@
 // proposal for the comparison that decided it.
 import { mount } from '../framework/layout.js';
 import { T, alphaOf, inkOn } from '../framework/theme.js';
-import { VOCAB, acceptCaption, buildRun as computeRun, netLabel, ratioLabel } from './sample.js';
+import { VOCAB, acceptCaption, buildRun as computeRun, netLabel, ratioLabel, verifyCost } from './sample.js';
 
 const V = VOCAB.length;
 const PHASES = ['propose', 'verify', 'accept test', 'commit'];
@@ -90,7 +90,7 @@ function track(ctx, rect, frac, label, hue, active) {
 mount({
   mount: 'body',
   title: 'speculative-decoding — draft k tokens, verify them in one pass',
-  blurb: 'Plain decode emits one token per forward pass of the big model, one after another — and a single token is a skinny matrix-vector product, so the hardware spends most of its time waiting on memory rather than doing math. Speculation spends that idle width instead: a small, cheap DRAFT model proposes k tokens, and the big TARGET model verifies all k+1 positions in ONE forward pass (they batch exactly the way a prompt does). The verifier then walks the proposals left to right, keeping them while the target agrees, and stops at the FIRST disagreement — where it emits its own token instead. So every round yields at least 1 and at most k+1 tokens, and the rejected tail is thrown away. Drag the draft-agreement handle and watch the accepted lengths, the tokens-per-forward counter and the verdict move; drag the draft cost up and a weak draft turns out slower than not speculating at all.',
+  blurb: 'Plain decode emits one token per forward pass of the big model, one after another — and a single token is a skinny matrix-vector product, so the hardware spends most of its time waiting on memory rather than doing math. Speculation spends that idle width instead: a small, cheap DRAFT model proposes k tokens, and the big TARGET model verifies all k+1 positions in ONE forward pass (they batch exactly the way a prompt does). The verifier then walks the proposals left to right, keeping them while the target agrees, and stops at the FIRST disagreement — where it emits its own token instead. So every round yields at least 1 and at most k+1 tokens, and the rejected tail is thrown away. Drag the draft-agreement handle and watch the accepted lengths, the tokens-per-forward counter and the verdict move; drag the draft cost up and a weak draft turns out slower than not speculating at all. The free verify only holds while the step waits on memory: raise the number of sequences sharing the step and, once batch × (k+1) rows pass the ridge, the verify pass costs real math and the gain shrinks or turns into a loss.',
   prefer: 'canvas2d',
   aspect: '3 / 2',
   animate: true,
@@ -105,7 +105,7 @@ mount({
     {
       goal: 'Make speculation LOSE — drive the net rate below plain decode once draft cost is counted.',
       hint: 'drop the draft agreement and raise the draft cost: the k draft passes are paid for whether or not their tokens survive.',
-      check: (api) => ({ solved: (api.probe.net ?? 2) < 1, detail: `net ${((api.probe.net ?? 1) * 100).toFixed(0)}% of plain decode (need < 100%)` }),
+      check: (api) => ({ solved: (api.probe.net ?? 2) < 1, detail: `net ${api.probe.netPct ?? ((api.probe.net ?? 1) * 100).toFixed(0)}% of plain decode (need < 100%)` }),
     },
   ],
   controls: (c, page) => {
@@ -113,6 +113,8 @@ mount({
     c.slider('quality', { label: 'draft agreement', min: 0, max: 1, step: 0.01, value: 0.7 });
     c.slider('cost', { label: 'draft cost per token (target forwards)', min: 0, max: 0.5, step: 0.01, value: 0.1 });
     c.stepper('rounds', { label: 'rounds', min: 3, max: 10, value: 6, rebuild: true });
+    c.select('batch', { label: 'sequences sharing the step', options: ['1', '4', '16', '64', '256'], value: '1' });
+    c.slider('ridge', { label: 'rows one weight read can feed', min: 16, max: 512, step: 16, value: 128 });
     c.slider('seed', { label: 'seed', min: 0, max: 99, step: 1, value: 7 });
     c.transport({
       compute: () => Array.from({ length: (page.state.rounds | 0) * 4 }, (_, i) => ({ round: (i / 4) | 0, phase: i % 4, label: `round ${((i / 4) | 0) + 1} · ${PHASES[i % 4]}` })),
@@ -149,10 +151,11 @@ mount({
 
     // ---- the economics of the whole configured run -------------------------
     const tpf = data.tokens / R;                     // tokens per TARGET forward
-    const net = tpf / (1 + K * st.cost);             // bar length stays on this unrounded rate
-    const priced = netLabel(tpf, K, st.cost);
+    const vc = verifyCost(+st.batch || 1, K, st.ridge || 128);
+    const net = tpf / (vc.cost + K * st.cost);       // bar length stays on this unrounded rate
+    const priced = netLabel(tpf, K, st.cost, vc.cost);
     const soFar = data.rounds.slice(0, done).reduce((s, x) => s + x.out.length, 0);
-    page.probe = { tpf, net, meanAcc: data.rounds.reduce((s, x) => s + x.nAcc, 0) / R };
+    page.probe = { tpf, net, netPct: priced.pct, meanAcc: data.rounds.reduce((s, x) => s + x.nAcc, 0) / R };
 
     // ---- vertical anchors ---------------------------------------------------
     const pad = 16;
@@ -303,7 +306,7 @@ mount({
         if (px < s.x || px > s.x + s.w || py < s.y || py > s.y + s.h) continue;
         if (s.isFree) {
           page.setTip(rd.firstRej < 0
-            ? 'free position\nthe target forward already covered k+1 positions, so when every\nproposal survives this extra token costs nothing at all'
+            ? 'free position\nthe target forward already covered k+1 positions, so when every\nproposal survives this extra token costs nothing beyond the verify pass'
             : 'free position\ncollected only when the whole draft is accepted; this round\nstopped at a disagreement, so it is never reached');
           break;
         }
@@ -321,14 +324,17 @@ mount({
 
     let o = `k=${K} · draft agreement ${(+st.quality).toFixed(2)} · draft cost ${priced.cost} → mean accepted ${page.probe.meanAcc.toFixed(2)} of ${K}, plus one correction or bonus, so ${priced.rate} tokens per target forward (plain decode = 1.00).    tier:${r.name}\n`;
     o += `${R} rounds: ${data.tokens} tokens for ${R} target forwards + ${R * K} draft forwards; ${data.wasted} drafted tokens discarded. `;
+    o += vc.free
+      ? `Batch ${vc.rows / (K + 1)}: the verify pass runs ${vc.rows} rows, under the ${st.ridge || 128}-row ridge, so its k extra positions ride free on the weight read. `
+      : `Batch ${vc.rows / (K + 1)}: the verify pass runs ${vc.rows} rows, past the ${st.ridge || 128}-row ridge, so it costs ${priced.ver} plain decode steps — the extra positions are no longer free. `;
     o += priced.charge;
     page.setReadout(o);
   },
 }).then((page) => {
   const q = new URLSearchParams(location.search);
   const t = page.controls._transport;
-  for (const key of ['k', 'rounds']) if (q.has(key)) page.controls.set(key, parseInt(q.get(key), 10), { rebuild: true });
-  for (const key of ['quality', 'cost', 'seed']) if (q.has(key)) page.controls.set(key, parseFloat(q.get(key)));
+  // Control keys (k, rounds, quality, cost, seed, batch, ridge) are restored
+  // by the framework, which refuses values outside each control's domain.
   if (q.has('hover')) { const [hx, hy] = q.get('hover').split(',').map(Number); page.pointer.x = hx; page.pointer.y = hy; page.pointer.over = true; }
   if (t && (q.has('step') || q.has('hover'))) t.pause();
   if (t && q.has('step')) t.seek(parseInt(q.get('step'), 10));

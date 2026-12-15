@@ -42,17 +42,44 @@ export function acceptCaption(u, p, q, ratio, digits) {
   return `draw ${draw} ${mark} ${trueThr.toFixed(digits)}`;
 }
 
-// Net rate divides the printed token rate by 1 + k times the printed
-// draft cost. Rounding the true rate is a different percent.
-export function netLabel(tpf, k, cost) {
+// What one verify pass costs, in plain decode steps, when `batch` sequences
+// share the step. A step's time is the larger of reading the weights once
+// (1 unit, whatever the row count) and doing the math for every row, where
+// `ridge` rows cost as much math as one weight read. Plain decode runs
+// `batch` rows; a verify pass runs `batch * (k + 1)`. While both stay under
+// the ridge the extra positions are free (cost 1). Past it they are paid for.
+export function verifyCost(batch, k, ridge) {
+  const b = Math.max(1, batch | 0);
+  const r = Math.max(1, +ridge);
+  const rows = b * ((k | 0) + 1);
+  const plain = Math.max(1, b / r);
+  const verify = Math.max(1, rows / r);
+  return { rows, plain, verify, cost: verify / plain, free: verify === plain };
+}
+
+// Net rate divides the printed token rate by the verify cost (1 at batch 1)
+// plus k times the printed draft cost, so a reader can redo the sum from
+// the numbers on screen. The verdict, though, follows the TRUE rate (the
+// same one the bar is coloured by): where the printed sum would land on the
+// other side of 100% (1.43 / 1.43 printing "100%" for a true 99.9%), the
+// true percent is printed to one decimal instead.
+export function netLabel(tpf, k, cost, vcost = 1) {
   const rate = Number(tpf).toFixed(2);
   const unit = Number(cost).toFixed(2);
-  const denom = 1 + (k | 0) * Number(unit);
-  const pct = denom === 0 ? '∞' : (100 * Number(rate) / denom).toFixed(0);
-  const worth = pct !== '∞' && Number(pct) >= 100;
+  const ver = Number(vcost).toFixed(2);
+  const denom = Number(ver) + (k | 0) * Number(unit);
+  const trueDenom = Number(vcost) + (k | 0) * Number(cost);
+  const trueNet = trueDenom === 0 ? Infinity : Number(tpf) / trueDenom;
+  const worth = trueNet >= 1;
+  let pct = denom === 0 ? '∞' : (100 * Number(rate) / denom).toFixed(0);
+  if (pct !== '∞' && (Number(pct) >= 100) !== worth) {
+    pct = (100 * trueNet).toFixed(1);
+    if ((Number(pct) >= 100) !== worth) pct = worth ? '100.0' : '99.9';
+  }
   const gauge = `net ${pct}% of plain decode ${worth ? '— worth it' : '— SLOWER than not speculating'}`;
-  const charge = `Charging each drafted token ${unit} of a target forward: net ${pct}% of plain decode${worth ? '.' : ' — the draft is not earning its keep.'}`;
-  return { rate, cost: unit, pct, worth, gauge, charge };
+  const verText = Number(ver) === 1 ? '' : ` and the verify pass ${ver} plain steps`;
+  const charge = `Charging each drafted token ${unit} of a target forward${verText}: net ${pct}% of plain decode${worth ? '.' : ' — the draft is not earning its keep.'}`;
+  return { rate, cost: unit, ver, pct, worth, gauge, charge };
 }
 
 export function distributionAt(seed, round, index, kept) {

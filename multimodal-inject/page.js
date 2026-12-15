@@ -4,7 +4,8 @@
 // maps those into the LLM's token-embedding space, and the resulting "soft" image
 // tokens are SPLICED into the text token sequence at a <image> placeholder. The
 // merged sequence -- text embeddings and image/audio tokens, all D-dim -- is then
-// processed by ordinary self-attention, which attends across modalities uniformly.
+// processed by ordinary self-attention (drawn here with one causal mask and no
+// markers, the plain form).
 // Same trick for audio (encoder -> projector -> audio tokens). Drag the injected
 // block to move where it lands; toggle modality + token count.
 import { mount } from '../framework/layout.js';
@@ -67,7 +68,7 @@ function build(st) {
 mount({
   mount: 'body',
   title: 'multimodal-inject — vision/audio tokens in the text stream',
-  blurb: 'How does an image get into a text LLM? Not through a separate input — it is turned into TOKENS that live in the same embedding space as words. An encoder (a ViT for images, an audio encoder for sound) turns the input into feature vectors; a PROJECTOR (a small MLP, encoder-dim → the LLM’s embedding dim D) maps them into the LLM’s token space; and those "soft" media tokens are SPLICED into the text token sequence at a <image>/<audio> placeholder. The merged sequence — text embeddings and image/audio tokens, every column the same D-dim vector — is then run through ordinary self-attention, which attends across text and media uniformly (the model never "knows" which columns came from pixels). This is exactly how LLaVA, Qwen2-VL, and audio-LMs work. Drag the orange/green media block to move where it is injected; switch the modality (image / audio / both) and the token count; hover a column to see its source.',
+  blurb: 'How does an image get into a text LLM? Not through a separate input — it is turned into TOKENS that live in the same embedding space as words. An encoder (a ViT for images, an audio encoder for sound) turns the input into feature vectors; a PROJECTOR (a small MLP, encoder-dim → the LLM’s embedding dim D) maps them into the LLM’s token space; and those "soft" media tokens are SPLICED into the text token sequence at a <image>/<audio> placeholder. The merged sequence — text embeddings and image/audio tokens, every column the same D-dim vector — is then run through ordinary self-attention over text and media alike. There is no separate modality input: many models mark the block with start/end tokens (LLaVA-1.5 does not), and some give it its own positions (M-RoPE) or let an image\'s tokens see each other both ways (Gemma 3). This page draws the plain form of LLaVA-style injection: one causal mask, no markers. Drag the orange/green media block to move where it is injected; switch the modality (image / audio / both) and the token count; hover a column to see its source.',
   prefer: 'canvas2d',
   aspect: '3 / 2',
   animate: true,
@@ -139,7 +140,7 @@ mount({
 
     // ===== LLM bar =====
     const ly = sy + seqH + 36;
-    ctx.save(); ctx.fillStyle = 'rgba(31,111,235,0.08)'; ctx.fillRect(sx, ly, seqW, 24); ctx.strokeStyle = T.accent; ctx.lineWidth = 1.3; ctx.strokeRect(sx, ly, seqW, 24); ctx.fillStyle = T.accent; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText('LLM — self-attention over ALL tokens (text + media), uniformly', sx + seqW / 2, ly + 16); ctx.restore();
+    ctx.save(); ctx.fillStyle = 'rgba(31,111,235,0.08)'; ctx.fillRect(sx, ly, seqW, 24); ctx.strokeStyle = T.accent; ctx.lineWidth = 1.3; ctx.strokeRect(sx, ly, seqW, 24); ctx.fillStyle = T.accent; ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.fillText('LLM — self-attention over ALL tokens (text + media), one causal mask',sx + seqW / 2, ly + 16); ctx.restore();
     // arrows from each token down into the LLM
     ctx.save(); ctx.strokeStyle = 'rgba(150,160,170,0.5)'; ctx.lineWidth = 0.6; for (let i = 0; i < merged.length; i++) { const cx0 = sx + i * slotW + slotW / 2; ctx.beginPath(); ctx.moveTo(cx0, sy + seqH + 26); ctx.lineTo(cx0, ly - 1); ctx.stroke(); } ctx.restore();
 
@@ -180,7 +181,7 @@ mount({
     }
 
     let o = `multimodal injection: ${st.modality} encoder → projector MLP (D_enc→${D}) → ${nM} media tokens spliced into the text sequence at the placeholder.   tier:${r.name}\n`;
-    o += `merged sequence = ${nT} text + ${nM} ${st.modality === 'both' ? 'media' : st.modality} tokens = ${merged.length} tokens, all ${D}-dim. Self-attention then mixes them uniformly — the LLM never sees a "modality type", only token vectors. The causal attention grid (below) shows each row's weights spread over text AND media columns; hover a row to see its modality split. Drag the ${st.modality === 'both' ? 'media' : st.modality} block to move the injection point (now after text token ${injectAt}).`;
+    o += `merged sequence = ${nT} text + ${nM} ${st.modality === 'both' ? 'media' : st.modality} tokens = ${merged.length} tokens, all ${D}-dim. Self-attention then runs over all of them with one causal mask (the plain form drawn here; many models add start/end markers and some their own positions or mask for the media). The causal attention grid (below) shows each row's weights spread over text AND media columns; hover a row to see its modality split. Drag the ${st.modality === 'both' ? 'media' : st.modality} block to move the injection point (now after text token ${injectAt}).`;
     page.setReadout(o);
   },
 }).then((page) => {

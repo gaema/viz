@@ -21,6 +21,11 @@ Because rotations compose (`R(mθ)ᵀR(nθ) = R((n−m)θ)`), the query·key dot
 ends up depending only on the **relative** position `m−n` — noted in the
 readout. Sliders for `head_dim`, the rotary `base`, and `seed`.
 
+This page is one-dimensional: every token has one position and every pair
+rotates. Vision-language models give each token three positions and split the
+pairs between them, and newer text models rotate only part of each head; both
+are on [mrope](../mrope/README.md).
+
 ## Render tier
 
 T2 (WebGL2 heatmap for the across-positions wave; Canvas2D overlays for the

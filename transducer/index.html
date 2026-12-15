@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../framework/favicon.svg" type="image/svg+xml">
+<script src="../framework/theme-boot.js" data-key="vz-theme" data-attr="data-vz-theme"></script>
+<title>transducer | viz</title>
+<meta name="description" content="Three ASR decoders on one alignment: CTC labels every frame independently and collapses; RNN-T walks the (frame, token) lattice in T + U dependent steps; TDT predicts a duration with each step and jumps.">
+<link rel="canonical" href="https://viz.math.gaema.ai/transducer/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "transducer: CTC, RNN-T and TDT decoding", "description": "Three ASR decoders on one alignment: CTC labels every frame independently and collapses; RNN-T walks the (frame, token) lattice in T + U dependent steps; TDT predicts a duration with each step and jumps.", "url": "https://viz.math.gaema.ai/transducer/", "learningResourceType": "Interactive visualization", "interactivityType": "active", "inLanguage": "en", "isAccessibleForFree": true, "license": "https://creativecommons.org/licenses/by-sa/4.0/", "isPartOf": {"@type": "WebSite", "name": "viz", "url": "https://viz.math.gaema.ai/", "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}, "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}</script>
+<link rel="alternate" type="text/markdown" href="README.md">
+</head>
+<body>
+<!-- about:start -->
+<article class="vz-about">
+<h1>transducer — CTC, RNN-T and TDT decoding</h1>
+<p class="vz-about-plain">A speech recogniser turns many audio frames into a few text tokens. CTC labels every frame on its own, with a "blank" for no new token, then merges repeats and drops blanks: one parallel pass, but no output can see the text already written. RNN-T walks a lattice of (frame, tokens so far), one step per frame plus one per token, each waiting on the last. TDT adds a predicted duration to every step and jumps over silence and long sounds, reaching the same text in far fewer steps.</p>
+<p>A speech recogniser maps <code>T</code> audio frames to <code>U</code> text tokens, with <code>T</code> much larger than <code>U</code> and no given alignment between them. This page puts three answers on one alignment.</p>
+<table><thead><tr><th>Decoder</th><th>Output per step</th><th>Dependency</th><th>Steps to decode</th></tr></thead><tbody><tr><td>CTC</td><td>a label for one frame, from that frame alone, or blank</td><td>none: all frames in one parallel pass</td><td><code>T</code> frame outputs</td></tr><tr><td>RNN-T</td><td>a token (move up one row, stay on the frame) or blank (move one frame on), from the frame and the text so far</td><td>each step waits on the last</td><td><code>T + U</code> greedy</td></tr><tr><td>TDT</td><td>a token or blank plus a duration: how many frames to skip</td><td>each step waits on the last</td><td>far fewer than <code>T + U</code></td></tr></tbody></table>
+<p>CTC's collapse rule merges repeated labels and then drops blanks, so a doubled letter needs a blank between its two copies. Its frames are conditionally independent given the audio, which is why it cannot use the text already written. RNN-T removes that limit with a prediction network over the previous tokens and a joint network over (frame, tokens so far); training sums the probability of every lattice path that yields the target, <code>C(T+U−1, U)</code> of them (every order of <code>T</code> blanks and <code>U</code> tokens that ends on a blank), with a dynamic program rather than by enumeration.</p>
+<p>TDT keeps the RNN-T lattice and adds a duration head. A step that emits a token, or a blank, also says how many frames to advance, so stretches of silence and long sounds are crossed in one step. With the maximum duration set to 1 the only saving left is the blank after each token frame. The page's alignment is synthetic: tokens spread evenly across the clip with small jitter.</p>
+<p>Public sources: Graves et al. 2006, "Connectionist Temporal Classification"; Graves 2012, "Sequence Transduction with Recurrent Neural Networks"; Xu et al. 2023, "Efficient Sequence Transduction by Jointly Predicting Tokens and Durations" (TDT).</p>
+</article>
+<script>document.currentScript.previousElementSibling.hidden = true;</script>
+<!-- about:end -->
+<script type="module" src="./page.js"></script>
+</body>
+</html>

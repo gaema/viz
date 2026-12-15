@@ -18,21 +18,31 @@ that live in the **same embedding space as words**:
 3. **Inject** -- the resulting "soft" media tokens are **spliced into the text
  token sequence** at a `<image>` / `<audio>` placeholder.
 4. **Attend** -- the merged sequence (text embeddings + media tokens, every column
- the same `D`-dim vector) is run through ordinary **self-attention**, which
- attends across text and media **uniformly** -- the model never sees a "modality
- type", only token vectors.
+ the same `D`-dim vector) is run through ordinary **self-attention** over text
+ media alike. There is no separate modality input; what marks the media is
+ context: in many models start/end marker tokens around the block (LLaVA-1.5 has
+ none), and in some their own position scheme or attention mask (below).
 
-This is exactly how LLaVA, Qwen2-VL, and audio-LMs work. The merged-sequence heatmap
+This is the basic shape of LLaVA, Qwen2-VL and audio LMs. The page draws the plain
+form: one causal mask and no markers. The merged-sequence heatmap
 colour-codes each column by source (text = blue, image = orange, audio = green)
 brackets the injected media block.
 
-A **causal self-attention grid** below the LLM bar makes the "uniform attention"
-point concrete rather than asserted: row `i` attends to columns `j ≤ i`, coloured
+A **causal self-attention grid** below the LLM bar shows that one mask covers text
+and media alike in this plain form: row `i` attends to columns `j ≤ i`, coloured
 by weight, with source-coloured row/column ticks. A query-row readout breaks down
 how much of that row's attention lands on **text vs image vs audio** -- e.g. the
 final `?` / `.` token attends ~half to the image tokens (image mode), or splits
 three ways across text/image/audio (both mode). Hover any row to inspect it, or any
 cell for the exact `attn[i→j]` weight.
+
+The page shows the common recipe, not the only one. Some models drop the encoder:
+Fuyu-8B projects raw image patches straight into the embedding space with one
+linear layer. Some relax the mask inside an image: Gemma 3 lets an image's own
+tokens attend to each other in both directions, while text stays causal. Some
+inject the media at several depths instead of only at the input. What every
+variant keeps is the point drawn here: the media become token vectors of width
+`D` in the same sequence as the words.
 
 **Drag** the media block ↔ to move where it is injected; switch the **modality**
 (image / audio / both), the **token count**, and the **prompt**; hover a column to

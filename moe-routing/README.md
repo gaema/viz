@@ -12,8 +12,14 @@ MoE).
 
 A small **router** (gating network) scores every token against every expert:
 `router_logits [N × E]` → `softmax` per token → gate weights. Each token is sent
-to its **top-k** experts (usually k=2). The heatmap is that softmax; the top-k
-choice outlines experts and does not renormalize their gates.
+to its **top-k** experts. Real k ranges widely: Switch Transformer uses 1 of
+its experts, Mixtral 2 of 8, Qwen3-235B-A22B 8 of 128 and DeepSeek-V3 8 of 256.
+Many current models then renormalize the k chosen gates so they sum to 1,
+some multiply them by a fixed scale (DeepSeek-V3's `routed_scaling_factor` is
+2.5). The heatmap here is the raw softmax: the top-k choice outlines experts
+does not renormalize their gates, which keeps the router's full distribution
+visible. Renormalizing changes each chosen expert's weight, not which experts
+are chosen or the load they receive.
 
 - **Token distribution**: the `[N × E]` gate heatmap with each token's chosen
  experts outlined; arrows from the current token to its experts.

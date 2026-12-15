@@ -18,9 +18,16 @@ spends that idle width instead:
 - **propose** -- the cheap draft model runs `k` times and guesses the next `k`
  tokens.
 - **verify** -- the target runs **ONE** forward over all `k+1` positions. They
- batch exactly the way a prompt does, so the extra positions are close to free;
- the pass yields a target distribution `p` at every position, and that
- distribution is conditioned on the tokens already kept earlier in the round.
+ batch exactly the way a prompt does, so at batch 1 the extra positions are
+ close to free; the pass yields a target distribution `p` at every position,
+ that distribution is conditioned on the tokens already kept earlier in the round.
+ "Free" holds only while the step waits on memory. A server running `B`
+ sequences verifies `B·(k+1)` rows in one pass, and once that passes the row
+ count one weight read can feed (the ridge), the verify pass costs
+ `B·(k+1) / ridge` worth of math instead of one weight read. The **sequences
+ sharing the step** and **ridge** controls price that: at batch 64 with `k = 4`
+ and a 128-row ridge the verify pass costs 2.5 plain decode steps, and a draft
+ that won at batch 1 can lose.
 - **accept test** -- walk the proposals left to right and accept proposal `x`
  with probability `min(1, p(x)/q(x))` against a drawn uniform, where `q` is the
  draft's own probability for the same token. Stop at the **first**
@@ -71,11 +78,12 @@ heatmap needed).
 
 ## Wiring
 
-`layout.mount` + controls (`k`, `quality`, `cost`, `rounds`, `seed`)
+`layout.mount` + controls (`k`, `quality`, `cost`, `rounds`, `seed`, `batch`, `ridge`)
 `transport` over `rounds × 4` phase records (autoplay, loop) + `animate` (the
 verify sweep via `api.t`) + `onPointer` handle drags (routed through
 `controls.set`, committed non-silently on release so the deep link syncs)
 hover. URL hooks: `?step`, `?k`, `?quality`, `?cost`, `?rounds`, `?seed`,
-`?hover=x,y`, `?play=1`. All randomness comes from `tensor.js` `rng(seed)` /
+`?batch`, `?ridge`, `?hover=x,y`, `?play=1` (control values outside a
+control's range are ignored). All randomness comes from `tensor.js` `rng(seed)` /
 `seededRandn(seed,...)`, so a given URL reproduces the same run exactly.
 Source: [`page.js`](page.js).

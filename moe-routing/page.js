@@ -25,7 +25,7 @@ function buildData(st) {
 mount({
   mount: 'body',
   title: 'moe-routing — router, top-k experts, load balance',
-  blurb: 'A Mixture-of-Experts layer replaces the dense MLP with many experts and a router that sends each token to just a few. The router scores token×expert (softmax gate); each token goes to its top-k experts (k=2). The drawn gate is the softmax, not a second normalization of those k. Each expert has a capacity ≈ factor·N·k/E; tokens routed to a full expert are dropped (red). A lopsided router overloads a few experts and drops tokens — the load-balance aux loss E·Σ fₑ·Pₑ penalizes that. Drag any gate cell to re-score a token and watch the load + drops shift; hover a cell or bar; step to route token by token.',
+  blurb: 'A Mixture-of-Experts layer replaces the dense MLP with many experts and a router that sends each token to just a few. The router scores token×expert (softmax gate); each token goes to its top-k experts (k is usually between 1 and 10 in shipped models: Mixtral picks 2 of 8, DeepSeek-V3 8 of 256). The drawn gate is the raw softmax; many models then renormalize the k chosen gates to sum to 1, which reweights the chosen experts but does not change which ones are chosen. Each expert has a capacity ≈ factor·N·k/E; tokens routed to a full expert are dropped (red). A lopsided router overloads a few experts and drops tokens — the load-balance aux loss E·Σ fₑ·Pₑ penalizes that. Drag any gate cell to re-score a token and watch the load + drops shift; hover a cell or bar; step to route token by token.',
   prefer: 'webgl2',
   aspect: '2 / 1',
   autoplay: true,

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../framework/favicon.svg" type="image/svg+xml">
+<script src="../framework/theme-boot.js" data-key="vz-theme" data-attr="data-vz-theme"></script>
+<title>ngram-embedding | viz</title>
+<meta name="description" content="The last two or three tokens hash into a huge table, once per head. Phrases blur only where every head collides; the table adds billions of parameters and almost no compute.">
+<link rel="canonical" href="https://viz.math.gaema.ai/ngram-embedding/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "n-gram embedding: a lookup table for short phrases", "description": "The last two or three tokens hash into a huge table, once per head. Phrases blur only where every head collides; the table adds billions of parameters and almost no compute.", "url": "https://viz.math.gaema.ai/ngram-embedding/", "learningResourceType": "Interactive visualization", "interactivityType": "active", "inLanguage": "en", "isAccessibleForFree": true, "license": "https://creativecommons.org/licenses/by-sa/4.0/", "isPartOf": {"@type": "WebSite", "name": "viz", "url": "https://viz.math.gaema.ai/", "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}, "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}</script>
+<link rel="alternate" type="text/markdown" href="README.md">
+</head>
+<body>
+<!-- about:start -->
+<article class="vz-about">
+<h1>n-gram embedding — a lookup table for short phrases</h1>
+<p class="vz-about-plain">Some models also look up short phrases, not just single tokens: the last two or three tokens together fetch a row of numbers of their own, added in near the start of the model. There are far too many phrases to give each a row, so the phrase is scrambled into a row number, several different ways at once. Two phrases can land on the same row in one of those ways, but they are only truly mixed up when they collide in all of them, which almost never happens. The table can be enormous — tens of billions of numbers in the newest models — yet each word reads only a few thousand of them and does no multiplying at all, so it adds memory rather than work and can even sit in slower memory.</p>
+<p>An ordinary <a href="../embedding/">embedding</a> has one row per token id. An n-gram embedding also looks up the last <code>n</code> tokens together (two or three), so a short phrase gets a vector of its own, which is added to the hidden state early in the stack. Qwen4-35B-A3B and Qwen3.8-Flash-Next ship one, injected at the second layer, and in both it holds a large share of all parameters.</p>
+<p>There are far more phrases than any table can hold, so the phrase's ids are hashed: the full ids, in order, are mixed into a 32-bit value and taken <code>mod rows</code>. Several heads hash the same phrase, each with its own seed and into its own slice of the table, and their rows are joined into one vector of the model's width. Two phrases that land on the same row in one head share that head's slice; they are fully confused only when they collide in every head. With <code>V</code> phrases in use and <code>R</code> rows, one head shares a row about <code>1 − e^{−V/R}</code> of the time, while all <code>H</code> heads collide together about <code>V / R^H</code> of the time.</p>
+<p>The cost is unusual. The table has <code>rows × width</code> numbers, which can be billions, yet a token reads one row per head, <code>width</code> numbers in all, and multiplies nothing. So the table adds memory and almost no compute, and it can sit in slower memory with only the rows in use fetched. The page's hash and seeds are illustrative, not any model's.</p>
+<p>Public sources: Svenstrup et al. 2017, "Hash Embeddings for Efficient Word Representations"; the Qwen4-35B-A3B and Qwen3.8-Flash-Next model cards and configs.</p>
+</article>
+<script>document.currentScript.previousElementSibling.hidden = true;</script>
+<!-- about:end -->
+<script type="module" src="./page.js"></script>
+</body>
+</html>

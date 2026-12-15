@@ -21,6 +21,7 @@ export const ORDER = [
   { slug: 'attention-patterns', family: 'B' },
   { slug: 'kv-cache', family: 'B' },
   { slug: 'rope', family: 'B' },
+  { slug: 'mrope', family: 'B' },
   { slug: 'flash-attention', family: 'B' },
   { slug: 'sparse-attention-select', family: 'B' },
   { slug: 'attention-sinks', family: 'B' },
@@ -28,6 +29,7 @@ export const ORDER = [
   // C -- Transformer block
   { slug: 'tokenization', family: 'C' },
   { slug: 'embedding', family: 'C' },
+  { slug: 'ngram-embedding', family: 'C' },
   { slug: 'mlp-gated', family: 'C' },
   { slug: 'activations', family: 'C' },
   { slug: 'normalization', family: 'C' },
@@ -65,6 +67,8 @@ export const ORDER = [
   { slug: 'vram-budget', family: 'G' },
   { slug: 'multimodal-inject', family: 'G' },
   { slug: 'vlm-connector', family: 'G' },
+  { slug: 'log-mel', family: 'G' },
+  { slug: 'transducer', family: 'G' },
   { slug: 'rotation-quant', family: 'G' },
   // H -- End-to-end (capstone) + training
   { slug: 'forward-pass', family: 'H' },
@@ -95,6 +99,7 @@ export const ORDER = [
   { slug: 'continuous-batching', family: 'J' },
   { slug: 'chunked-prefill', family: 'J' },
   { slug: 'speculative-decoding', family: 'J' },
+  { slug: 'mtp-head', family: 'J' },
   { slug: 'windowed-mtp', family: 'J' },
   { slug: 'block-diffusion', family: 'J' },
   { slug: 'kv-eviction', family: 'J' },

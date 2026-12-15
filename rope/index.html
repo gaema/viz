@@ -26,6 +26,7 @@
 <h2>What it shows</h2>
 <p>A <code>d</code>-dim vector is split into <code>d/2</code> pairs <code>(x₂ᵢ, x₂ᵢ₊₁)</code>. At position <code>p</code>, pair <code>i</code> is rotated in its own 2-D plane by <code>Δ = p · θᵢ</code>, where the per-pair frequency <code>θᵢ = base^(−2i/d)</code>. The main view is <code>d/2</code> little 2-D planes — each shows the original pair (gray), the rotated pair (blue), and a <strong>spiral tracing the total sweep</strong> <code>p·θᵢ</code>. Low pairs (high frequency) spin fast as you scrub the position; high pairs (low frequency) barely move — the multi-scale positional code. A supporting <code>[N×d]</code> heatmap shows the rotated components across <strong>all</strong> positions (the RoPE "wave"), with the current position's row outlined.</p>
 <p>Because rotations compose (<code>R(mθ)ᵀR(nθ) = R((n−m)θ)</code>), the query·key dot product ends up depending only on the <strong>relative</strong> position <code>m−n</code> — noted in the readout. Sliders for <code>head_dim</code>, the rotary <code>base</code>, and <code>seed</code>.</p>
+<p>This page is one-dimensional: every token has one position and every pair rotates. Vision-language models give each token three positions and split the pairs between them, and newer text models rotate only part of each head; both are on <a href="../mrope/">mrope</a>.</p>
 <h2>Render tier</h2>
 <p>T2 (WebGL2 heatmap for the across-positions wave; Canvas2D overlays for the rotation planes, arrows, and spirals).</p>
 <h2>Wiring</h2>

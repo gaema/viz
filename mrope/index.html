@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../framework/favicon.svg" type="image/svg+xml">
+<script src="../framework/theme-boot.js" data-key="vz-theme" data-attr="data-vz-theme"></script>
+<title>mrope | viz</title>
+<meta name="description" content="Each token gets a time, height and width position and the rotary pairs are split between them, so an image patch\&#x27;s neighbour below is one step away, not a whole row. Interleaving the axes gives a much sharper falloff with distance than contiguous blocks; partial rotary leaves pairs with no position.">
+<link rel="canonical" href="https://viz.math.gaema.ai/mrope/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "M-RoPE: position on three axes, and partial rotary", "description": "Each token gets a time, height and width position and the rotary pairs are split between them, so an image patch\\'s neighbour below is one step away, not a whole row. Interleaving the axes gives a much sharper falloff with distance than contiguous blocks; partial rotary leaves pairs with no position.", "url": "https://viz.math.gaema.ai/mrope/", "learningResourceType": "Interactive visualization", "interactivityType": "active", "inLanguage": "en", "isAccessibleForFree": true, "license": "https://creativecommons.org/licenses/by-sa/4.0/", "isPartOf": {"@type": "WebSite", "name": "viz", "url": "https://viz.math.gaema.ai/", "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}, "publisher": {"@type": "Organization", "name": "gaema", "url": "https://gaema.ai/"}}</script>
+<link rel="alternate" type="text/markdown" href="README.md">
+</head>
+<body>
+<!-- about:start -->
+<article class="vz-about">
+<h1>M-RoPE — position on three axes, and partial rotary</h1>
+<p class="vz-about-plain">A picture is not a line of words. Cut it into tiles and read them left to right, top to bottom, and the tile directly below another ends up a whole row away, so the model treats two neighbours as strangers. The fix gives every tile three positions instead of one — which frame, which row, which column — and shares the position dials out among the three. Words get the same number on all three, so text is unchanged. How the dials are shared turns out to matter: give rows and columns only the slowest dials and a small picture barely registers, while mixing fast and slow dials across all three lets the model tell close tiles from far ones. Newer models also leave some dials untouched entirely, so part of every word's numbers carries no position at all.</p>
+<p><a href="../rope/">RoPE</a> gives every token one position and rotates each dimension pair by <code>position · θᵢ</code>. An image laid out in reading order then puts a patch's neighbour below a whole row of patches away, so attention treats it as distant.</p>
+<p>M-RoPE (Qwen2-VL) gives each token three positions. Text tokens get the same running index on all three, so on text it is exactly RoPE. An image of <code>rows × cols</code> patches starting at index <code>s</code> gets time <code>s</code>, height <code>s + r</code> and width <code>s + c</code>, and the text after it resumes one past the widest axis. The rotary pairs are split between the axes, and the page scores every patch against a chosen query patch to show what each scheme encodes.</p>
+<p>How the pairs are split matters. Qwen2-VL hands each axis a contiguous block, so time takes the fastest pairs and width the slowest; across a small image the slow pairs barely turn, and the spatial map comes out almost flat. Qwen3-VL interleaves the axes (time, height, width, repeating), so each axis gets fast and slow pairs alike, and the falloff with distance is much sharper.</p>
+<p>Partial rotary rotates only the first fraction of the pairs and leaves the rest without any position. Qwen3.5-and-later text models rotate a quarter of each head (<code>partial_rotary_factor</code> 0.25). Unrotated pairs score the same at every distance, so they dilute the positional signal and leave more of the head for content. The score shown is the attention between two tokens with the same content vector, <code>mean over pairs of cos(θᵢ · Δposition)</code>, which is 1 at distance 0.</p>
+<p>Public sources: the Qwen2-VL paper (M-RoPE); the Qwen3-VL release notes (interleaved M-RoPE); Su et al. 2021, "RoFormer" (RoPE).</p>
+</article>
+<script>document.currentScript.previousElementSibling.hidden = true;</script>
+<!-- about:end -->
+<script type="module" src="./page.js"></script>
+</body>
+</html>
