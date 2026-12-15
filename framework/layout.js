@@ -41,7 +41,7 @@ const CSS = `
 :root{color-scheme:light}
 html,body{background:var(--vz-n0);margin:0}
 .vz-page{font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--vz-n14);max-width:1100px;margin:0 auto;padding:16px}
-.vz-theme-btn{font:12px ui-monospace,monospace;line-height:1.5;border:1px solid var(--vz-n6);border-radius:6px;background:var(--vz-n0);color:var(--vz-n11);padding:2px 8px;cursor:pointer}
+.vz-theme-btn{font:12px ui-monospace,monospace;line-height:1.5;border:1px solid var(--vz-n6);border-radius:6px;background:var(--vz-n0);color:var(--vz-n11);padding:2px 0;width:2.4rem;text-align:center;cursor:pointer}
 .vz-theme-btn:hover{border-color:var(--vz-accent);color:var(--vz-accent)}
 .vz-nav{display:flex;align-items:center;gap:10px;font:12px ui-monospace,monospace;margin-bottom:10px;flex-wrap:wrap}
 .vz-nav a{color:var(--vz-accent);text-decoration:none;border:1px solid var(--vz-accentBg);background:var(--vz-accentBg);border-radius:6px;padding:2px 9px;white-space:nowrap}

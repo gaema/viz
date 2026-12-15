@@ -14,11 +14,12 @@
        open http://localhost:8099/tour.html
      Over file:// the shell + narration render but the preview pane is blank
      (use the "open full demo" link, or serve over http). -->
+<link rel="icon" href="framework/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="framework/theme.css">
-<script src="framework/theme-boot.js"></script>
+<script src="framework/theme-boot.js" data-key="vz-theme" data-attr="data-vz-theme"></script>
 <style>
   html{background:var(--vz-n0)}
-  .vz-theme-btn{font:13px ui-monospace,monospace;line-height:1;border:1px solid var(--vz-n6);border-radius:7px;background:var(--vz-n0);color:var(--vz-n11);padding:6px 10px;cursor:pointer}
+  .vz-theme-btn{font:13px ui-monospace,monospace;line-height:1;border:1px solid var(--vz-n6);border-radius:7px;background:var(--vz-n0);color:var(--vz-n11);padding:6px 0;width:2.4rem;text-align:center;cursor:pointer}
   .vz-theme-btn:hover{border-color:var(--vz-accent);color:var(--vz-accent)}
 
   :root{--ink:var(--vz-n14);--blue:var(--vz-accent);--line:var(--vz-n4)}
@@ -61,7 +62,7 @@
 </head>
 <body>
 <header>
-  <h1 style="display:flex;align-items:baseline;gap:10px"><span>Guided tour <small>— the math of a language model, in order. <a href="index.html" style="color:var(--vz-accent)">grid view →</a></small></span><span style="margin-left:auto"><span data-theme-switch></span></span></h1>
+  <h1 style="display:flex;align-items:baseline;gap:10px"><span>Guided tour <small>— the math of a language model, in order. <a href="index.html" style="color:var(--vz-accent)">grid view →</a></small></span><span style="margin-left:auto"><span data-theme-switch data-btn-class="vz-theme-btn"></span></span></h1>
   <div class="prog"><i id="bar"></i></div>
 </header>
 <div class="wrap">
@@ -224,7 +225,8 @@ const STOPS = [
   ['L','verifier-selection','Given several attempts at a problem, how do you pick one? The obvious answer — keep whichever scores highest — backfires as soon as the scorer is less than perfect.'],
 ];
 const N = STOPS.length;
-const seen = new Set(JSON.parse(localStorage.getItem('vz-tour-seen') || '[]'));
+// Storage can be blocked or hold junk: the tour then just forgets what was seen.
+const seen = new Set((() => { try { return JSON.parse(localStorage.getItem('vz-tour-seen') || '[]'); } catch (e) { return []; } })());
 let idx = 0;
 const q = new URLSearchParams(location.search);
 if (q.has('stop')) idx = Math.max(0, Math.min(N - 1, (+q.get('stop')) - 1));
@@ -255,7 +257,7 @@ function render() {
   $('prev').disabled = idx === 0;
   $('next').textContent = idx < N - 1 ? 'Next ›' : '↺ Restart';
   $('bar').style.width = ((idx + 1) / N * 100) + '%';
-  seen.add(idx); localStorage.setItem('vz-tour-seen', JSON.stringify([...seen]));
+  seen.add(idx); try { localStorage.setItem('vz-tour-seen', JSON.stringify([...seen])); } catch (e) {}
   document.querySelectorAll('.rail a').forEach((a) => { const i = +a.dataset.i; a.classList.toggle('on', i === idx); a.classList.toggle('seen', seen.has(i)); if (seen.has(i) && i !== idx) a.querySelector('.dot').textContent = '✓'; });
   history.replaceState(null, '', location.pathname + '?stop=' + (idx + 1));
   const on = $('rl' + idx); if (on) on.scrollIntoView({ block: 'nearest' });

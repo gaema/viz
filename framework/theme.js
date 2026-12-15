@@ -70,34 +70,38 @@ export const TOKENS = Object.keys(P);
 // Live colour table. Mutated in place on theme change -- see the warning above.
 export const T = {};
 
-const KEY = 'vz-theme';
+// THE MODE IS NOT DECIDED HERE. Every page loads the shared gaema.ai theme
+// script (framework/theme-boot.js, a verbatim copy of the one every gaema.ai
+// site carries) in <head>, before first paint. It owns the mode and
+// everything about it: storage under `vz-theme`, the data-vz-theme attribute,
+// ?theme= deep links, other tabs and the tour's iframes, the live system
+// follow, and the toggle itself. This module owns the COLOURS: it rebuilds `T`
+// and the --vz-* properties from the mode that script reports, and repaints
+// whenever it reports a change.
+//
+// Without that script (node tests, or a page that forgot the include) the mode
+// is auto, held in memory only: there is no second implementation of the
+// theme here to drift from the shared one.
+const G = () => (typeof window !== 'undefined' && window.GaemaTheme) || null;
 const MODES = ['light', 'dark', 'auto'];
-let mode = 'auto';
-const listeners = new Set();
-
-// ONE control that cycles, not three radio buttons: the state is a single
-// setting, and three buttons spend three times the width to say so. The glyph
-// shows what is in force NOW and the tooltip says what a click does -- which
-// also carries the piece a glyph cannot, namely what `auto` currently resolves
-// to.
-const GLYPH = { light: '\u2600', dark: '\u263e', auto: 'A' };
 const NEXT_MODE = { light: 'dark', dark: 'auto', auto: 'light' };
-const MODE_WORD = { light: 'light', dark: 'dark', auto: 'auto' };
+const listeners = new Set();
+let localMode = 'auto';
+const mql = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+
+/** The mode the reader asked for: 'light' | 'dark' | 'auto'. */
+export const themeMode = () => (G() ? G().mode() : localMode);
+/** What that resolves to right now: 'light' | 'dark'. */
+export function effectiveTheme() {
+  if (G()) return G().effective();
+  if (localMode !== 'auto') return localMode;
+  return mql && mql.matches ? 'dark' : 'light';
+}
 
 /** "Theme: auto (system: dark) -- click for light" */
 export function themeTitle() {
-  const now = mode === 'auto' ? `auto (system: ${effectiveTheme()})` : MODE_WORD[mode];
-  return `Theme: ${now} \u2014 click for ${MODE_WORD[NEXT_MODE[mode]]}`;
-}
-
-const mql = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
-
-/** The mode the user asked for: 'light' | 'dark' | 'auto'. */
-export const themeMode = () => mode;
-/** What that resolves to right now: 'light' | 'dark'. */
-export function effectiveTheme() {
-  if (mode === 'light' || mode === 'dark') return mode;
-  return mql && mql.matches ? 'dark' : 'light';
+  const m = themeMode();
+  return `Theme: ${m}${m === 'auto' ? ` (system: ${effectiveTheme()})` : ''} \u2014 click for ${NEXT_MODE[m]}`;
 }
 
 function paint() {
@@ -107,19 +111,16 @@ function paint() {
     T[k] = P[k][dark ? 1 : 0];
     if (root) root.style.setProperty('--vz-' + k, T[k]);
   }
-  if (root) {
-    root.dataset.vzTheme = effectiveTheme();
-    root.style.colorScheme = effectiveTheme();   // native form controls + scrollbars
-  }
+  if (root) root.style.colorScheme = effectiveTheme();   // native form controls + scrollbars
   for (const fn of listeners) { try { fn(effectiveTheme()); } catch (_) { /* one bad listener must not stop the rest */ } }
 }
 
-/** Set the mode and persist it. Anything not in MODES is treated as 'auto'. */
+/** Set the mode (saved by the shared script). Anything not in MODES is 'auto'. */
 export function setTheme(next) {
-  mode = MODES.includes(next) ? next : 'auto';
-  try { localStorage.setItem(KEY, mode); } catch (_) { /* private mode */ }
-  paint();
-  return mode;
+  const m = MODES.includes(next) ? next : 'auto';
+  if (G()) G().set(m);        // the shared script reports back, which repaints
+  else { localMode = m; paint(); }
+  return m;
 }
 
 /** Run cb(effective) whenever the resolved theme changes. Returns an unsubscribe. */
@@ -128,42 +129,10 @@ export function onThemeChange(cb) {
   return () => listeners.delete(cb);
 }
 
-// Resolution order: ?theme= (a deep link wins, and is NOT persisted so it can't
-// silently retheme every later visit) -> stored choice -> auto.
-let pinnedByQuery = false;
-function initialMode() {
-  try {
-    const q = new URLSearchParams(location.search).get('theme');
-    if (MODES.includes(q)) { pinnedByQuery = true; return q; }
-  } catch (_) { /* no location (node) */ }
-  try {
-    const s = localStorage.getItem(KEY);
-    if (MODES.includes(s)) return s;
-  } catch (_) { /* no storage */ }
-  return 'auto';
-}
-
-mode = initialMode();
 paint();
-
-// Follow the choice made in another document of this origin: the guided tour
-// embeds each demo in an iframe, and a theme switch in the parent must repaint
-// the demo inside it, not leave it on the old theme. Also keeps two open tabs
-// in agreement. A page pinned by ?theme= opts out -- an explicit deep link is a
-// statement about THAT view.
-if (typeof window !== 'undefined') {
-  window.addEventListener('storage', (e) => {
-    if (pinnedByQuery || e.key !== KEY) return;
-    const next = MODES.includes(e.newValue) ? e.newValue : 'auto';
-    if (next === mode) return;
-    mode = next;
-    paint();
-  });
-}
-
-// In auto, follow the OS switching live -- no reload.
-if (mql) {
-  const onOS = () => { if (mode === 'auto') paint(); };
+if (G()) G().onChange(paint);
+else if (mql) {
+  const onOS = () => { if (localMode === 'auto') paint(); };
   if (mql.addEventListener) mql.addEventListener('change', onOS);
   else if (mql.addListener) mql.addListener(onOS);          // older WebKit
 }
@@ -260,19 +229,19 @@ export function inkOn(color) {
 }
 
 /**
- * Build the 3-state theme switch used in the page chrome and on the catalogue.
- * Returns an element; the caller decides where it goes.
+ * The theme switch for the page chrome. Returns an element; the caller decides
+ * where it goes. The shared script wires it (glyph, tooltip, click), so it is
+ * the same control as on every other gaema.ai page.
  */
 export function themeSwitch(doc = document) {
   const b = doc.createElement('button');
   b.type = 'button';
   b.className = 'vz-theme-btn';
-  b.onclick = () => setTheme(NEXT_MODE[mode]);
-  const sync = () => {
-    b.textContent = GLYPH[mode];
-    b.title = themeTitle();
-    b.setAttribute('aria-label', b.title);
-  };
+  if (G()) return G().mount(b);
+  // No shared script: show the mode, cycle it in memory (see the note above).
+  const sync = () => { b.textContent = { light: '☀', dark: '☾', auto: 'A' }[themeMode()];
+    b.title = themeTitle(); b.setAttribute('aria-label', b.title); };
+  b.onclick = () => setTheme(NEXT_MODE[themeMode()]);
   onThemeChange(sync);
   sync();
   return b;

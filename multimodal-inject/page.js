@@ -107,7 +107,7 @@ mount({
     r.label(`→ ${nM} ${st.modality === 'both' ? 'media' : st.modality} tokens (D-dim)`, bx, boxY + 66, { color: T.warn, font: '10px ui-monospace, monospace' });
 
     // ===== prompt (top-right) =====
-    const prx = bx + 150, pry = ey - 2; let wx = prx;
+    const prx = bx + 150; let pry = ey - 2, wx = prx;
     r.label('text prompt  (<m> = media placeholder)', prx, pry - 8, { color: T.n14, font: '10px ui-monospace, monospace' });
     const words = PROMPTS[st.prompt];
     ctx.save(); ctx.font = '10px ui-monospace, monospace'; ctx.textAlign = 'left';
