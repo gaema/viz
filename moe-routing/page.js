@@ -6,7 +6,7 @@
 import { mount } from '../framework/layout.js';
 import { ramps, cellAt } from '../framework/render.js';
 import { seededRandn } from '../framework/tensor.js';
-import { route } from './route.js';
+import { combine, route } from './route.js';
 import { T, alphaOf } from '../framework/theme.js';
 
 
@@ -25,7 +25,7 @@ function buildData(st) {
 mount({
   mount: 'body',
   title: 'moe-routing — router, top-k experts, load balance',
-  blurb: 'A Mixture-of-Experts layer replaces the dense MLP with many experts and a router that sends each token to just a few. The router scores token×expert (softmax gate); each token goes to its top-k experts (k is usually between 1 and 10 in shipped models: Mixtral picks 2 of 8, DeepSeek-V3 8 of 256). The drawn gate is the raw softmax; many models then renormalize the k chosen gates to sum to 1, which reweights the chosen experts but does not change which ones are chosen. Each expert has a capacity ≈ factor·N·k/E; tokens routed to a full expert are dropped (red). A lopsided router overloads a few experts and drops tokens — the load-balance aux loss E·Σ fₑ·Pₑ penalizes that. Drag any gate cell to re-score a token and watch the load + drops shift; hover a cell or bar; step to route token by token.',
+  blurb: 'A Mixture-of-Experts layer replaces the dense MLP with many experts and a router that sends each token to just a few. The router scores token×expert (softmax gate); each token goes to its top-k experts (k is usually between 1 and 10 in shipped models: Mixtral picks 2 of 8, DeepSeek-V3 8 of 256). The drawn gate is the raw softmax; many models then renormalize the k chosen gates to sum to 1, which reweights the chosen experts but does not change which ones are chosen; some also multiply by a routed scale (2.5 in DeepSeek-V3). Toggle both and the readout shows the current token\'s mixing weights. Each expert has a capacity ≈ factor·N·k/E; tokens routed to a full expert are dropped (red). A lopsided router overloads a few experts and drops tokens — the load-balance aux loss E·Σ fₑ·Pₑ penalizes that. Drag any gate cell to re-score a token and watch the load + drops shift; hover a cell or bar; step to route token by token.',
   prefer: 'webgl2',
   aspect: '2 / 1',
   autoplay: true,
@@ -35,6 +35,8 @@ mount({
     c.stepper('k', { label: 'top-k', min: 1, max: 3, value: 2, rebuild: false });
     c.slider('cap', { label: 'capacity factor', min: 1, max: 2.5, step: 0.05, value: 1.25 });
     c.slider('seed', { label: 'seed', min: 0, max: 99, step: 1, value: 3, rebuild: true });
+    c.toggle('renorm', { label: 'renormalize the top-k gates', value: false });
+    c.slider('scale', { label: 'routed scale', min: 0.5, max: 3, step: 0.5, value: 1 });
     c.transport({ compute: () => buildData(page.state), speed: 1.6, loop: true });
   },
   onPointer: (page, ev) => {
@@ -122,6 +124,8 @@ mount({
     let o = `MoE: router → top-${k} of ${E} experts/token; capacity ${cap}; f counts every routed assignment, including capacity drops; load-balance aux = E·Σ fₑ·Pₑ = ${R.aux.toFixed(3)} (1.0 = perfectly uniform, no drops).    tier:${r.name}\n`;
     o += s ? `routing token ${tok}/${N - 1} → experts {${R.sel[tok].map((e) => 'e' + e).join(', ')}}.   loads [${counts}]${R.drops ? `,  DROPPED ${R.drops} (router imbalanced)` : ',  no drops'}.`
       : `all ${N} tokens routed.   loads [${counts}]${R.drops ? `,  DROPPED ${R.drops} — overloaded experts` : ',  balanced (no drops)'}.`;
+    const mix = combine(R.g.data.subarray(tok * E, (tok + 1) * E), R.sel[tok], st.renorm, st.scale, R.kept);
+    o += `\ntoken ${tok} output = ${mix.text}: ${st.renorm ? 'gates renormalized over the chosen experts that had room' : 'raw softmax gates'}, × routed scale ${(+st.scale).toFixed(1)}. The same experts are chosen either way.`;
     page.setReadout(o);
   },
 }).then((page) => {

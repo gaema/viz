@@ -11,12 +11,20 @@ import { T, alphaOf } from '../framework/theme.js';
 
 
 
+// Colours are theme token NAMES, resolved at draw time so a theme switch
+// repaints them.
 const ACTS = [
-  { key: 'gelu-erf', name: 'GELU (erf)', color: T.accent, formula: '0.5·x·(1+erf(x/√2))', fn: (xs) => gelu(xs, { approx: 'erf' }) },
-  { key: 'gelu-tanh', name: 'GELU (tanh)', color: T.teal, formula: '0.5·x·(1+tanh(√(2/π)(x+0.044715x³)))', fn: (xs) => gelu(xs) },
-  { key: 'silu', name: 'SiLU / Swish', color: T.warn, formula: 'x·σ(x)', fn: (xs) => silu(xs) },
-  { key: 'mish', name: 'Mish', color: T.violet, formula: 'x·tanh(softplus(x))', fn: (xs) => Float32Array.from(xs, (x) => x * Math.tanh(Math.log1p(Math.exp(Math.min(x, 30))))) },
+  { key: 'gelu-erf', name: 'GELU (erf)', tok: 'accent', formula: '0.5·x·(1+erf(x/√2))', fn: (xs) => gelu(xs, { approx: 'erf' }) },
+  { key: 'gelu-tanh', name: 'GELU (tanh)', tok: 'teal', formula: '0.5·x·(1+tanh(√(2/π)(x+0.044715x³)))', fn: (xs) => gelu(xs) },
+  { key: 'silu', name: 'SiLU / Swish', tok: 'warn', formula: 'x·σ(x)', fn: (xs) => silu(xs) },
+  { key: 'mish', name: 'Mish', tok: 'violet', formula: 'x·tanh(softplus(x))', fn: (xs) => Float32Array.from(xs, (x) => x * Math.tanh(Math.log1p(Math.exp(Math.min(x, 30))))) },
 ];
+// Squared ReLU (Primer; the FFN activation in NVIDIA's Nemotron hybrids).
+// Unlike the four above it is not smooth at 0, has no negative dip, and grows
+// as x², so it is shown on request and clipped to the plot rather than
+// allowed to set the y-range.
+const relu2 = (x) => (x > 0 ? x * x : 0);
+const RELU2 = { key: 'relu2', name: 'ReLU²', tok: 'gold', formula: 'max(0, x)²', fn: (xs) => Float32Array.from(xs, relu2) };
 const val = (a, x) => a.fn(Float32Array.of(x))[0];
 
 // Evaluation point. markX is the live x the marker + per-curve dots + readout
@@ -39,13 +47,14 @@ function buildData() { return ACTS.map((a) => ({ ...a, label: `${a.name}:  f(x) 
 
 mount({
   mount: 'body',
-  title: 'activations — GELU / SiLU / Mish',
-  blurb: 'Smooth MLP activations, side by side. All are ≈x for large +x, ≈0 for large −x, with a small negative dip — nearly interchangeable. Drag the x-marker (or hover the plot) to compare all four values at a point you control; on load the marker sweeps on its own. Scrub to highlight each; zoom in to see where they differ.',
+  title: 'activations — GELU / SiLU / Mish (+ ReLU²)',
+  blurb: 'Smooth MLP activations, side by side. The four smooth ones are ≈x for large +x, ≈0 for large −x, with a small negative dip — nearly interchangeable. Drag the x-marker (or hover the plot) to compare the values at a point you control; on load the marker sweeps on its own. Scrub to highlight each; zoom in to see where they differ. The ReLU² toggle adds the odd one out: squared ReLU, max(0, x)², used in place of SwiGLU in NVIDIA\'s Nemotron hybrids. It is exactly 0 for every negative input, meets 0 with zero slope (its curvature jumps there), and grows as x² instead of x, so its outputs are sparse and its large ones very large.',
   prefer: 'canvas2d',
   aspect: '2 / 1',
   animate: true,
   controls: (c, page) => {
     c.toggle('zoom', { label: 'zoom near 0', value: false });
+    c.toggle('relu2', { label: 'show ReLU² (squared ReLU)', value: false });
     c.transport({ compute: buildData, speed: 1.2 });
   },
   // Direct manipulation: grab the x-marker (or anywhere in the plot) and drag
@@ -72,8 +81,10 @@ mount({
     if (!frozen && !grabbing) markX = (XMAX + XMIN) / 2 + (XMAX - XMIN) / 2 * 0.92 * Math.sin(page.t * 0.6);
 
     const xs = new Float32Array(M); for (let i = 0; i < M; i++) xs[i] = XMIN + (XMAX - XMIN) * i / (M - 1);
-    const curves = ACTS.map((a) => a.fn(xs));
-    let ymin = Infinity, ymax = -Infinity; for (const c of curves) for (let i = 0; i < M; i++) { if (c[i] < ymin) ymin = c[i]; if (c[i] > ymax) ymax = c[i]; }
+    // The y-range comes from the four smooth curves only; ReLU² is clipped.
+    const LIST = st.relu2 ? [...ACTS, RELU2] : ACTS;
+    const curves = LIST.map((a) => a.fn(xs));
+    let ymin = Infinity, ymax = -Infinity; for (const c of curves.slice(0, ACTS.length)) for (let i = 0; i < M; i++) { if (c[i] < ymin) ymin = c[i]; if (c[i] > ymax) ymax = c[i]; }
     ymin = Math.min(ymin, 0) - 0.3; ymax += 0.3;
 
     const pad = 16, plot = { x: pad + 40, y: 54, w: page.W * 0.6, h: page.H - 54 - 44 };
@@ -111,23 +122,28 @@ mount({
     ctx.restore();
 
     // curves (highlighted one bold; others faint when one is selected) + dot at xc
-    for (let i = 0; i < ACTS.length; i++) {
+    for (let i = 0; i < LIST.length; i++) {
       const bold = ai === i, faint = ai >= 0 && !bold;
-      ctx.save(); ctx.globalAlpha = faint ? 0.3 : 1; ctx.strokeStyle = ACTS[i].color; ctx.lineWidth = bold ? 3 : 1.8; ctx.beginPath();
+      ctx.save();
+      ctx.beginPath(); ctx.rect(plot.x, plot.y, plot.w, plot.h); ctx.clip();
+      ctx.globalAlpha = faint ? 0.3 : 1; ctx.strokeStyle = T[LIST[i].tok]; ctx.lineWidth = bold ? 3 : 1.8; ctx.beginPath();
       for (let k = 0; k < M; k++) { const X = px(xs[k]), Y = py(curves[i][k]); k === 0 ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); }
       ctx.stroke();
-      const v = val(ACTS[i], xc); ctx.globalAlpha = faint ? 0.4 : 1; ctx.fillStyle = ACTS[i].color;
-      ctx.beginPath(); ctx.arc(px(xc), py(v), bold ? 4.5 : 3.5, 0, 7); ctx.fill();
-      ctx.strokeStyle = T.n0; ctx.lineWidth = 1; ctx.stroke();
+      const v = val(LIST[i], xc);
+      if (v <= ymax) {
+        ctx.globalAlpha = faint ? 0.4 : 1; ctx.fillStyle = T[LIST[i].tok];
+        ctx.beginPath(); ctx.arc(px(xc), py(v), bold ? 4.5 : 3.5, 0, 7); ctx.fill();
+        ctx.strokeStyle = T.n0; ctx.lineWidth = 1; ctx.stroke();
+      }
       ctx.restore();
     }
 
     // legend + values at cursor
     let lx = plot.x + plot.w + 24, ly = plot.y + 8;
     r.label(`at x = ${xc.toFixed(2)}`, lx, ly, { color: T.n14, font: '12px ui-monospace, monospace' }); ly += 22;
-    for (let i = 0; i < ACTS.length; i++) {
-      const a = ACTS[i], bold = ai === i;
-      ctx.save(); ctx.strokeStyle = a.color; ctx.lineWidth = bold ? 3 : 2; ctx.beginPath(); ctx.moveTo(lx, ly - 4); ctx.lineTo(lx + 22, ly - 4); ctx.stroke(); ctx.restore();
+    for (let i = 0; i < LIST.length; i++) {
+      const a = LIST[i], bold = ai === i;
+      ctx.save(); ctx.strokeStyle = T[a.tok]; ctx.lineWidth = bold ? 3 : 2; ctx.beginPath(); ctx.moveTo(lx, ly - 4); ctx.lineTo(lx + 22, ly - 4); ctx.stroke(); ctx.restore();
       r.label(`${a.name} = ${val(a, xc).toFixed(3)}`, lx + 30, ly, { color: bold ? T.n14 : T.n12, font: (bold ? 'bold ' : '') + '11px ui-monospace, monospace' });
       ly += 20;
     }
@@ -135,13 +151,13 @@ mount({
     // Hover-to-inspect: a tooltip listing every activation's value at the cursor x.
     if (hovering) {
       let tip = `x = ${xc.toFixed(2)}`;
-      for (const a of ACTS) tip += `\n${a.name} = ${val(a, xc).toFixed(3)}`;
+      for (const a of LIST) tip += `\n${a.name} = ${val(a, xc).toFixed(3)}`;
       page.setTip(tip);
     }
 
     const sweepState = frozen ? (grabbing ? 'dragging' : 'frozen') : 'sweeping';
-    let o = `Activations: f(x). All smooth, non-monotonic (small negative dip), ≈x for large +x, ≈0 for large −x.${st.zoom ? '  [zoomed]' : ''}    marker:${sweepState}    tier:${r.name}\n`;
-    o += `at x = ${xc.toFixed(2)}:  ` + ACTS.map((a) => `${a.name.split(' ')[0]}=${val(a, xc).toFixed(2)}`).join('  ') + '\n';
+    let o = `Activations: f(x). The four smooth ones are non-monotonic (small negative dip), ≈x for large +x, ≈0 for large −x.${st.relu2 ? ' ReLU² is exactly 0 for x ≤ 0 and grows as x² (clipped at the top of the plot).' : ''}${st.zoom ? '  [zoomed]' : ''}    marker:${sweepState}    tier:${r.name}\n`;
+    o += `at x = ${xc.toFixed(2)}:  ` + LIST.map((a) => `${a.name.split(' ')[0]}=${val(a, xc).toFixed(2)}`).join('  ') + '\n';
     o += s ? `${s.label}` : '(drag the x-marker ↔ or hover the plot to compare values · press ▶ or scrub to highlight each)';
     page.setReadout(o);
   },

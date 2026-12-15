@@ -16,7 +16,10 @@ to its **top-k** experts. Real k ranges widely: Switch Transformer uses 1 of
 its experts, Mixtral 2 of 8, Qwen3-235B-A22B 8 of 128 and DeepSeek-V3 8 of 256.
 Many current models then renormalize the k chosen gates so they sum to 1,
 some multiply them by a fixed scale (DeepSeek-V3's `routed_scaling_factor` is
-2.5). The heatmap here is the raw softmax: the top-k choice outlines experts
+2.5). The **renormalize** toggle and **routed scale** slider apply both to the
+current token and print its mixing weights in the readout; the chosen experts
+never change. A chosen expert that was already full (dropped) gets weight 0,
+and renormalization runs over the experts that had room. The heatmap here is the raw softmax: the top-k choice outlines experts
 does not renormalize their gates, which keeps the router's full distribution
 visible. Renormalizing changes each chosen expert's weight, not which experts
 are chosen or the load they receive.
@@ -43,6 +46,6 @@ line, routing arrows, and the balance readout).
 
 ## Wiring
 
-`layout.mount` + controls (`N`, `E`, `k`, `capacity`, `seed`) + an `N`-step
+`layout.mount` + controls (`N`, `E`, `k`, `capacity`, `seed`, `renorm`, `scale`) + an `N`-step
 `Transport` (route token by token) + `onPointer` gate-cell drag + hover.
 `?step` / `?drag` / `?cap` / `?hover` hooks. Source: [`page.js`](page.js).

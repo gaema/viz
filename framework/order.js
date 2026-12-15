@@ -66,6 +66,7 @@ export const ORDER = [
   { slug: 'structured-sparsity', family: 'G' },
   { slug: 'vram-budget', family: 'G' },
   { slug: 'multimodal-inject', family: 'G' },
+  { slug: 'contrastive-encoder', family: 'G' },
   { slug: 'vlm-connector', family: 'G' },
   { slug: 'log-mel', family: 'G' },
   { slug: 'transducer', family: 'G' },

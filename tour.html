@@ -161,6 +161,7 @@ const STOPS = [
   ['G','structured-sparsity','Every group of four weights keeps the two largest magnitudes. A group of zeros drops nothing.'],
   ['G','vram-budget','The arithmetic of "will it fit?": weights + KV cache + activations vs your GPU.'],
   ['G','multimodal-inject','How a photo or audio clip enters a text model — encode it into tokens and splice them in.'],
+  ['G','contrastive-encoder','A picture model learns what things look like by being shown photos with captions and asked to match each photo to its own caption out of a crowd. Once trained, it can sort any photo into categories it was never taught, just from their names.'],
   ['G','vlm-connector','Sending a picture to a model means turning it into tokens, and how many it becomes is a design choice that quietly decides how much of your conversation it eats.'],
   ['G','log-mel','Most speech recognisers do not read the sound wave itself. They read a picture of which pitches are loud at each moment, squeezed so low pitches get more detail than high ones.'],
   ['G','transducer','Turning many slices of audio into a few words: label every slice at once, walk slice by slice writing words as you go, or walk and jump over the stretches where nothing new is said.'],

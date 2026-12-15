@@ -21,13 +21,22 @@ Query heads are colored by their group, so the grouping is obvious. A
 stores K,V **per KV head**, fewer KV heads means a proportionally smaller cache,
 which is the decode-time memory/bandwidth bottleneck.
 
+The **K = V** toggle drops the value projection: one projection `p = x·W_K`
+feeds both, `K = RoPE(k_norm(p))` and `V = v_norm(p)`. Because K and V are
+still different tensors, the reference implementation (transformers
+`Gemma4TextAttention`) caches both, so the bar does not move; the saving is
+the `W_V` weights. Some Gemma 4 checkpoints set it on their full-attention
+layers (`attention_k_eq_v: true` in the config), with few global KV heads;
+the setting varies by variant. It is a property the model is trained with,
+not a conversion applied to an existing model.
+
 ## Render tier
 
 T1 (Canvas2D — boxes, connecting lines, a memory bar).
 
 ## Wiring
 
-`layout.mount` + controls (`query heads`) + a per-scheme `Transport` built in
+`layout.mount` + controls (`query heads`, `kev` for K = V) + a per-scheme `Transport` built in
 `page.js` (the divisors of `n_q`), drawn with `ctx` + `render.arrow`/`label`.
 Direct-manipulable per the framework interaction contract: **drag the handle on
 the KV-cache bar** to morph MHA → GQA → MQA (snaps to the divisors of `n_q`);

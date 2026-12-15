@@ -11,6 +11,7 @@
 import { mount } from '../framework/layout.js';
 import { cellAt } from '../framework/render.js';
 import { T, alphaOf } from '../framework/theme.js';
+import { allowed, extraCells, imageBlock, inImage } from './mask.js';
 
 
 
@@ -26,11 +27,19 @@ let dragging = false;        // true while scrubbing the query position by drag
 function buildData(st) {
   const N = st.N;
   cur = { N, toks: SENT.slice(0, N) };
+  const img = imageBlock(N, st.image);
+  const name = (p) => (inImage(img, p) ? `▣${p - img.start}` : SENT[p]);
   return Array.from({ length: N }, (_, i) => ({
     i,
-    label: i < N - 1
-      ? `query "${SENT[i]}" (pos ${i}) sees keys 0..${i}; it predicts "${SENT[i + 1]}" (pos ${i + 1}) — masked, so it can't read the answer`
-      : `query "${SENT[i]}" (pos ${i}) sees all ${N} keys (last position)`,
+    // Inside an image nothing is predicted; the LAST image position is where
+    // the text after the image is predicted from.
+    label: inImage(img, i)
+      ? `image token "${name(i)}" (pos ${i}) reads keys 0..${img.start + img.len - 1}: the text before it and the whole image, both ways; ${inImage(img, i + 1) ? 'it predicts nothing (the next position is image too)' : i < N - 1 ? `as the last image position it predicts the next text token "${name(i + 1)}" (pos ${i + 1}), masked` : 'it is the last position'}`
+      : img && i < N - 1 && inImage(img, i + 1)
+        ? `query "${name(i)}" (pos ${i}) sees keys 0..${i}; the image that follows is given, not predicted`
+        : i < N - 1
+          ? `query "${name(i)}" (pos ${i}) sees keys 0..${i}; it predicts "${name(i + 1)}" (pos ${i + 1}) — masked, so it can't read the answer`
+          : `query "${name(i)}" (pos ${i}) sees all ${N} keys (last position)`,
   }));
 }
 
@@ -44,7 +53,7 @@ function qAtY(rect, N, y) {
 mount({
   mount: 'body',
   title: 'causal-mask — attend only to the past',
-  blurb: 'An autoregressive LM predicts the next token, so query position i must not see positions j > i (the future, including the token it is predicting). That is the lower-triangular causal mask. It auto-plays: the current decode position sweeps down the rows, the visible key prefix growing each step. Hover a cell to see whether query i → key j is allowed (j≤i) or BLOCKED (j>i, a future token); drag the ▸ handle down the diagonal to move which row is "current" and watch the causal frontier follow.',
+  blurb: 'An autoregressive LM predicts the next token, so query position i must not see positions j > i (the future, including the token it is predicting). That is the lower-triangular causal mask. It auto-plays: the current decode position sweeps down the rows, the visible key prefix growing each step. Hover a cell to see whether query i → key j is allowed (j≤i) or BLOCKED (j>i, a future token); drag the ▸ handle down the diagonal to move which row is "current" and watch the causal frontier follow. The image toggle makes positions 1-3 one image (1-2 when N = 4): its tokens also read each other both ways (Gemma 3), because a picture is given whole and nothing inside it is predicted; the text stays causal.',
   prefer: 'canvas2d',
   aspect: '8 / 5',
   autoplay: true,
@@ -53,6 +62,7 @@ mount({
   ],
   controls: (c, page) => {
     c.stepper('N', { label: 'tokens (N)', min: 4, max: 8, value: 6 });
+    c.toggle('image', { label: 'positions 1-3 are one image (1-2 at N = 4), two-way inside', value: false, rebuild: true });
     c.transport({ compute: () => buildData(page.state), speed: 1.5, loop: true });
   },
   // Direct manipulation: drag the current-query handle (or anywhere on the grid)
@@ -80,7 +90,10 @@ mount({
   draw: (page) => {
     const r = page.renderer, ctx = page.ctx, st = page.state;
     if (!cur) return;
-    const { N, toks } = cur;
+    const { N } = cur;
+    const img = imageBlock(N, st.image);
+    // Image positions are labelled as picture patches instead of words.
+    const toks = cur.toks.map((w, p) => (inImage(img, p) ? `▣${p - img.start}` : w));
     r.clear(T.n0);
     const s = page.step();
     const qi = s ? s.i : N - 1;
@@ -94,7 +107,7 @@ mount({
 
     r.label('keys → (positions a query may read)', gridX, headerH - 14, { color: T.n11, font: '11px ui-monospace, monospace' });
     ctx.save(); ctx.font = '11px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    for (let j = 0; j < N; j++) { ctx.fillStyle = j <= qi ? T.n14 : T.n7; ctx.fillText(toks[j], gridX + j * cell + cell / 2, gridY - 6); }
+    for (let j = 0; j < N; j++) { ctx.fillStyle = allowed(qi, j, img) ? T.n14 : T.n7; ctx.fillText(toks[j], gridX + j * cell + cell / 2, gridY - 6); }
     ctx.restore();
 
     // left query token labels
@@ -105,15 +118,19 @@ mount({
 
     // grid cells
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const x = gridX + j * cell, y = gridY + i * cell, allowed = j <= i;
-      ctx.fillStyle = allowed ? (i === qi ? T.accent : T.accentBg) : alphaOf(T.n12, 0.82);
+      const x = gridX + j * cell, y = gridY + i * cell, open = allowed(i, j, img);
+      // Cells the image block opens above the diagonal get their own colour.
+      ctx.fillStyle = !open ? alphaOf(T.n12, 0.82)
+        : j > i ? alphaOf(T.gold, i === qi ? 0.95 : 0.6)
+          : (i === qi ? T.accent : T.accentBg);
       ctx.fillRect(x, y, cell - 1.5, cell - 1.5);
-      if (allowed && j === i) { ctx.fillStyle = i === qi ? T.n0 : T.accent; ctx.beginPath(); ctx.arc(x + (cell - 1.5) / 2, y + (cell - 1.5) / 2, Math.max(2, cell * 0.09), 0, 7); ctx.fill(); }
+      if (open && j === i) { ctx.fillStyle = i === qi ? T.n0 : T.accent; ctx.beginPath(); ctx.arc(x + (cell - 1.5) / 2, y + (cell - 1.5) / 2, Math.max(2, cell * 0.09), 0, 7); ctx.fill(); }
     }
     // current row outline + the visible-prefix "frontier" emphasis (keys 0..qi)
     ctx.save(); ctx.strokeStyle = T.n14; ctx.lineWidth = 2; ctx.strokeRect(gridX - 1, gridY + qi * cell - 1, N * cell, cell); ctx.restore();
     // the token it predicts (qi+1) is masked -> outline red
-    if (qi < N - 1) { ctx.save(); ctx.strokeStyle = T.bad; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(gridX + (qi + 1) * cell + 1, gridY + qi * cell + 1, cell - 3.5, cell - 3.5); ctx.restore(); }
+    // (Nothing in an image is predicted: the picture is given whole.)
+    if (qi < N - 1 && !inImage(img, qi + 1)) { ctx.save(); ctx.strokeStyle = T.bad; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(gridX + (qi + 1) * cell + 1, gridY + qi * cell + 1, cell - 3.5, cell - 3.5); ctx.restore(); }
 
     // --- draggable CURRENT-QUERY handle: a ▸ tab on the diagonal of the active
     // row. Drag it down the diagonal to move which query row is "current". ---
@@ -133,6 +150,7 @@ mount({
     const lx = gridX + N * cell + 22; let ly = gridY + 4;
     const sw = (col, txt) => { ctx.save(); ctx.fillStyle = col; ctx.fillRect(lx, ly - 9, 13, 13); ctx.restore(); r.label(txt, lx + 19, ly + 2, { color: T.n12, font: '11px ui-monospace, monospace' }); ly += 24; };
     sw(T.accentBg, 'visible  j ≤ i'); sw(T.accent, 'current query row'); sw(alphaOf(T.n12, 0.82), 'masked  j > i → −∞');
+    if (img) sw(alphaOf(T.gold, 0.6), 'image ↔ image (both ways)');
     ctx.save(); ctx.strokeStyle = T.bad; ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.strokeRect(lx, ly - 9, 13, 13); ctx.restore();
     r.label('the next token (predicted, masked)', lx + 19, ly + 2, { color: T.n12, font: '11px ui-monospace, monospace' });
     ly += 30;
@@ -147,19 +165,24 @@ mount({
         const i = mh.r, j = mh.c;
         const qtok = toks[i], ktok = toks[j];
         let tip;
-        if (j <= i) {
+        if (j > i && allowed(i, j, img)) {
+          tip = `query ${i} "${qtok}" → key ${j} "${ktok}": allowed (both in the same image)\nan image is given whole, so its tokens read each other both ways; text stays causal`;
+        } else if (j <= i) {
           // visible cell: this key contributes to query i's attention.
-          tip = `query ${i} "${qtok}" → key ${j} "${ktok}": allowed (j≤i)\nin query ${i}'s visible prefix (keys 0..${i}); score kept, softmax weight > 0`;
+          tip = `query ${i} "${qtok}" → key ${j} "${ktok}": allowed (j≤i)\nin query ${i}'s visible keys (0..${inImage(img, i) ? img.start + img.len - 1 : i}); score kept, softmax weight > 0`;
         } else {
           // masked cell: future token -> −∞ -> 0 weight after softmax.
-          const why = (j === i + 1) ? ', the very token query ' + i + ' is predicting' : '';
+          const why = (j === i + 1 && !inImage(img, j)) ? ', the very token query ' + i + ' is predicting' : '';
           tip = `query ${i} "${qtok}" → key ${j} "${ktok}": BLOCKED (j>i, future token${why})\nscore set to −∞ → softmax weight = 0 (can't read the future)`;
         }
         page.setTip(tip);
       }
     }
 
-    let o = `causal mask: query i may attend to keys j ≤ i only — the lower triangle. Upper triangle (future) → −∞ → 0 after softmax.    tier:${r.name}\n`;
+    let o = img
+      ? `causal mask: query i may attend to keys j ≤ i — the lower triangle — plus the image block below. Every other upper cell (future) → −∞ → 0 after softmax.    tier:${r.name}\n`
+      : `causal mask: query i may attend to keys j ≤ i only — the lower triangle. Upper triangle (future) → −∞ → 0 after softmax.    tier:${r.name}\n`;
+    if (img) o += `image block: positions ${img.start}-${img.start + img.len - 1} are one image, so they also read each other both ways (Gemma 3); that opens ${extraCells(N, img)} cell${extraCells(N, img) === 1 ? '' : 's'} above the diagonal. Text before the image still cannot see it, and text after reads all of it.\n`;
     o += s ? s.label : '(plays + loops on load; hover a cell for allowed/BLOCKED · drag the ▸ handle down the diagonal to set the current query — the visible prefix follows)';
     page.setReadout(o);
   },

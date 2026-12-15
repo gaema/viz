@@ -24,13 +24,21 @@ freezes the moment you grab it. Scrub the transport to highlight each (its curve
 bolds and its formula shows); toggle **zoom near 0**, because the differences
 only show up around the dip (GELU's is shallowest ≈ −0.17, Mish's deepest ≈ −0.31).
 
+The **ReLU²** toggle adds squared ReLU, `max(0, x)²`, found by architecture
+search in Primer (So et al. 2021) and used as the FFN activation, in place of
+SwiGLU, in NVIDIA's Nemotron hybrid models (`mlp_hidden_act: relu2`). It is the
+odd one out: exactly 0 for every negative input (so its outputs are sparse),
+zero slope at 0 with a jump in curvature there (once differentiable, not
+twice), and growth as `x²` rather than `x`. The plot's y-range stays set
+by the four smooth curves and the ReLU² line is clipped at the top.
+
 ## Render tier
 
 T1 (Canvas2D line plot + axes).
 
 ## Wiring
 
-`layout.mount({animate:true, onPointer})` + a `zoom` toggle + a per-activation
+`layout.mount({animate:true, onPointer})` + `zoom` and `relu2` toggles + a per-activation
 `Transport`, drawn with `ctx` and `tensor.silu`/`gelu` (Mish computed inline).
 The x-marker is dragged via `onPointer` (horizontal) and read back through the
 `pixel↔x` map captured in `draw`; the ambient sweep uses `api.t` and freezes on

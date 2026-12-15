@@ -33,6 +33,14 @@ token and every heatmap fills column by column (the future is veiled), so you
 watch the block process the stream one position at a time. **Drag any x cell**
 to steer the input and watch the whole block recompute; **hover** any cell.
 
+The **mixer** select swaps in the short convolution of Liquid AI's LFM2
+hybrids: three projections `B, C, x`, then `out_proj(C ⊙ Conv1d(B ⊙ x))` with
+a causal depthwise kernel of 3 (`conv_L_cache = 3`), no SiLU and no scan. It
+is not an SSM: inside the layer a token reads only itself and the two
+positions before it (outlined on `x`), and the attention layers interleaved
+with it carry anything longer. The selectivity slider does nothing in this
+mode.
+
 ## Render tier
 
 T2 (WebGL2 heatmaps for the branch tensors; Canvas2D for the boxes, arrows,
@@ -40,7 +48,7 @@ gate ⊙, and the residual spine).
 
 ## Wiring
 
-`layout.mount` + controls (`L`, `D`, `expand`, `sel`, `seed`) + an `L`-step
+`layout.mount` + controls (`L`, `D`, `expand`, `mixer`, `sel`, `seed`) + an `L`-step
 `Transport` (the scan over the sequence; the state + heatmaps fill column by
 column) + `onPointer` x-cell drag + hover. `?step` / `?drag` / `?hover` hooks.
 Source: [`page.js`](page.js).
